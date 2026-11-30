@@ -106,7 +106,6 @@ for i in range(0, len(universe_ids), 25):
         uid = game.get("id")
         root_pid = game.get("rootPlaceId")
         raw_name = game.get("name", "")
-        # Skip privated/deleted stubs where id == 0 or name is unavailable
         if not uid or uid == 0 or not root_pid or root_pid == 0 or raw_name == "[TITLE UNAVAILABLE]":
             continue
         if uid not in seen_universes:
@@ -135,3 +134,4 @@ with open("iceberg.json", "w", encoding="utf-8") as f:
     json.dump(organized, f, ensure_ascii=False)
 
 print(f"SUCCESS! Saved {len(all_games)} valid public games into iceberg.json")
+
