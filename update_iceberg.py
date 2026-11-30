@@ -18,7 +18,7 @@ TIERS = [
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-    "Accept": "application/json,text/html",
+    "Accept": "application/json",
 }
 
 def format_visits(v):
@@ -30,27 +30,17 @@ def format_visits(v):
         return f"{int(v / 100) / 10:.1f}K"
     return str(v)
 
-def get_universe_id(pid):
-    for base in ["https://roblox.com", "https://roproxy.com"]:
+def fetch_universe_id(pid):
+    for base in ["https://apis.roblox.com", "https://apis.roproxy.com"]:
         try:
-            req = urllib.request.Request(f"{base}/universes/v1/places/{pid}/universe", headers=HEADERS)
+            url = f"{base}/universes/v1/places/{pid}/universe"
+            req = urllib.request.Request(url, headers=HEADERS)
             with urllib.request.urlopen(req, timeout=10) as resp:
                 uid = json.loads(resp.read().decode()).get("universeId")
-                if uid:
+                if uid and str(uid) != str(pid):
                     return int(uid)
         except Exception:
             pass
-
-    try:
-        req = urllib.request.Request(f"https://roblox.com{pid}", headers=HEADERS)
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            html = resp.read().decode("utf-8", errors="ignore")
-            match = re.search(r'data-universe-id="(\d+)"', html)
-            if match:
-                return int(match.group(1))
-    except Exception:
-        pass
-
     return None
 
 CACHE_FILE = "place_to_universe.json"
@@ -60,45 +50,43 @@ if os.path.exists(CACHE_FILE):
     with open(CACHE_FILE, "r", encoding="utf-8") as f:
         loaded = json.load(f)
         if isinstance(loaded, dict):
-            place_map = {str(k).strip(): int(v) for k, v in loaded.items() if str(v).isdigit()}
-        elif isinstance(loaded, list):
-            for idx, v in enumerate(loaded):
-                if str(v).isdigit():
-                    place_map[f"cached_{idx}"] = int(v)
+            # Ignore invalid entries where universeId == placeId
+            place_map = {
+                str(k).strip(): int(v)
+                for k, v in loaded.items()
+                if str(v).isdigit() and str(k).strip() != str(v).strip()
+            }
 
 with open("ids.txt", "r", encoding="utf-8") as f:
     place_ids = list(dict.fromkeys(re.findall(r"\d+", f.read())))
 
-print(f"Place IDs in ids.txt: {len(place_ids)} | Already cached: {len(place_map)}")
+print(f"Loaded {len(place_ids)} Place IDs | Valid cached Universe IDs: {len(place_map)}")
 
-# Only look up missing IDs if cache doesn't already cover our list
-if len(place_map) < len(place_ids) * 0.5:
-    new_lookups = 0
-    for pid in place_ids:
-        if pid not in place_map:
-            uid = get_universe_id(pid)
-            if uid:
-                place_map[pid] = uid
-                new_lookups += 1
-                if new_lookups % 50 == 0:
-                    with open(CACHE_FILE, "w", encoding="utf-8") as f:
-                        json.dump(place_map, f)
-            time.sleep(0.2)
+new_lookups = 0
+for pid in place_ids:
+    if pid not in place_map:
+        uid = fetch_universe_id(pid)
+        if uid:
+            place_map[pid] = uid
+            new_lookups += 1
+            if new_lookups % 50 == 0:
+                print(f"Converted {len(place_map)}/{len(place_ids)} Place IDs...")
+                with open(CACHE_FILE, "w", encoding="utf-8") as f:
+                    json.dump(place_map, f)
+        time.sleep(0.2)
 
-    with open(CACHE_FILE, "w", encoding="utf-8") as f:
-        json.dump(place_map, f)
+with open(CACHE_FILE, "w", encoding="utf-8") as f:
+    json.dump(place_map, f)
 
-# Use ALL Universe IDs in place_map directly so key mismatches never drop games
-universe_ids = list(dict.fromkeys(str(v) for v in place_map.values() if str(v).isdigit()))
-print(f"Fetching game info for {len(universe_ids)} unique Universe IDs...")
+universe_ids = list(dict.fromkeys(str(place_map[pid]) for pid in place_ids if pid in place_map))
+print(f"Fetching game info for {len(universe_ids)} real Universe IDs...")
 
 all_games = []
 seen_universes = set()
-# Smaller batches of 25 prevent URL length limits and proxy errors
 for i in range(0, len(universe_ids), 25):
     batch = ",".join(universe_ids[i:i+25])
     data = []
-    for base_url in ["https://roblox.com", "https://roproxy.com"]:
+    for base_url in ["https://games.roblox.com", "https://games.roproxy.com"]:
         try:
             url = f"{base_url}/v1/games?universeIds={batch}"
             req = urllib.request.Request(url, headers=HEADERS)
