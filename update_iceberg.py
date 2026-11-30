@@ -18,7 +18,7 @@ TIERS = [
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-    "Accept": "application/json,text/html",
+    "Accept": "application/json",
 }
 
 def format_visits(v):
@@ -54,29 +54,6 @@ def fetch_games_batch(uid_list):
         except Exception:
             pass
     return None
-
-def check_is_privated(game_obj):
-    # Check API fields first
-    if game_obj.get("privacyType") == "Private":
-        return True
-    if game_obj.get("isPlayable") is False:
-        return True
-    reason = str(game_obj.get("reasonProhibited") or "")
-    if reason and reason != "None":
-        return True
-
-    # Fallback: check game webpage HTML for privated/unplayable flag
-    pid = game_obj.get("rootPlaceId")
-    if pid:
-        try:
-            req = urllib.request.Request(f"https://roblox.com{pid}", headers=HEADERS)
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                html = resp.read().decode("utf-8", errors="ignore")
-                if 'data-is-playable="false"' in html or '"isPlayable":false' in html or "The experience is private" in html:
-                    return True
-        except Exception:
-            pass
-    return False
 
 CACHE_FILE = "place_to_universe.json"
 place_map = {}
@@ -117,7 +94,6 @@ for i in range(0, len(universe_ids), 25):
     chunk = universe_ids[i:i+25]
     data = fetch_games_batch(chunk)
 
-    # If a batch of 25 fails due to 1 invalid ID, rescue the remaining 24 individually
     if data is None:
         data = []
         for single_uid in chunk:
@@ -128,7 +104,12 @@ for i in range(0, len(universe_ids), 25):
 
     for game in data:
         uid = game.get("id")
-        if uid and uid not in seen_universes:
+        root_pid = game.get("rootPlaceId")
+        raw_name = game.get("name", "")
+        # Skip privated/deleted stubs where id == 0 or name is unavailable
+        if not uid or uid == 0 or not root_pid or root_pid == 0 or raw_name == "[TITLE UNAVAILABLE]":
+            continue
+        if uid not in seen_universes:
             seen_universes.add(uid)
             all_games.append(game)
     time.sleep(0.25)
@@ -140,7 +121,6 @@ for game in all_games:
     raw_name = game.get("name", "Unknown")
     visits = game.get("visits", 0)
     display_name = f"{raw_name} ({format_visits(visits)})"
-    status = "privated" if check_is_privated(game) else "public"
 
     for tier in organized:
         if visits >= tier["MinVisits"]:
@@ -148,11 +128,10 @@ for game in all_games:
                 "Name": display_name,
                 "Visits": visits,
                 "PlaceId": game.get("rootPlaceId"),
-                "Status": status
             })
             break
 
 with open("iceberg.json", "w", encoding="utf-8") as f:
     json.dump(organized, f, ensure_ascii=False)
 
-print(f"SUCCESS! Saved {len(all_games)} games into iceberg.json")
+print(f"SUCCESS! Saved {len(all_games)} valid public games into iceberg.json")
