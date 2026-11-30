@@ -6,11 +6,23 @@
 <title>Yume Nikki Fangames Iceberg</title>
 <style>
   body { background: #0a111a; color: #e2e8f0; font-family: Arial, sans-serif; margin: 0; padding: 20px; }
-  h1 { text-align: center; color: #7dd3fc; }
-  .controls { max-width: 900px; margin: 0 auto 20px; display: flex; gap: 10px; }
-  input { flex: 1; padding: 10px; border-radius: 6px; border: 1px solid #334155; background: #1e293b; color: white; font-size: 14px; }
-  .tier { max-width: 900px; margin: 0 auto 24px; background: #111c2b; border: 1px solid #1e3a5f; border-radius: 8px; overflow: hidden; }
-  .tier-header { background: #172a45; padding: 12px 16px; font-weight: bold; font-size: 18px; color: #38bdf8; display: flex; justify-content: space-between; }
+  h1 { text-align: center; color: #7dd3fc; margin-bottom: 16px; }
+  .controls { max-width: 900px; margin: 0 auto 20px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  input { flex: 1; min-width: 200px; padding: 10px 12px; border-radius: 6px; border: 1px solid #334155; background: #1e293b; color: white; font-size: 14px; }
+  .total-count { background: #1e293b; border: 1px solid #334155; padding: 10px 14px; border-radius: 6px; font-size: 14px; color: #94a3b8; white-space: nowrap; }
+  .total-count strong { color: #38bdf8; }
+  .btn-random { background: #0284c7; color: white; border: none; padding: 10px 14px; border-radius: 6px; font-size: 14px; font-weight: bold; cursor: pointer; white-space: nowrap; transition: background 0.15s; }
+  .btn-random:hover { background: #0369a1; }
+  .tier { max-width: 900px; margin: 0 auto 18px; background: #111c2b; border: 1px solid #1e3a5f; border-radius: 8px; overflow: hidden; }
+  .tier-header { background: #172a45; padding: 12px 16px; font-weight: bold; font-size: 17px; color: #38bdf8; display: flex; justify-content: space-between; align-items: center; gap: 10px; user-select: none; }
+  .tier-left { display: flex; align-items: center; gap: 10px; cursor: pointer; flex: 1; }
+  .arrow { display: inline-block; font-size: 13px; transition: transform 0.15s; color: #7dd3fc; }
+  .tier.collapsed .arrow { transform: rotate(-90deg); }
+  .tier.collapsed .games { display: none; }
+  .tier-right { display: flex; align-items: center; gap: 10px; }
+  .tier-count { background: #0f172a; padding: 3px 9px; border-radius: 12px; font-size: 13px; color: #94a3b8; }
+  .btn-tier-random { background: #1e3a5f; color: #7dd3fc; border: 1px solid #2d5488; padding: 4px 10px; border-radius: 5px; font-size: 12px; font-weight: bold; cursor: pointer; transition: background 0.15s; }
+  .btn-tier-random:hover { background: #264b7a; color: white; }
   .games { padding: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
   .game { background: #1e293b; border: 1px solid #334155; padding: 6px 10px; border-radius: 5px; text-decoration: none; color: #f8fafc; font-size: 13px; display: inline-flex; align-items: center; }
   .game:hover { border-color: #38bdf8; background: #26354d; }
@@ -20,48 +32,113 @@
   <h1>Yume Nikki Fangames Iceberg</h1>
   <div class="controls">
     <input type="text" id="search" placeholder="Search fangames...">
+    <div class="total-count">Total: <strong id="total-num">0</strong></div>
+    <button class="btn-random" id="global-random">Random Game</button>
   </div>
   <div id="chart">Loading iceberg data...</div>
 
 <script>
 let icebergData = [];
+const collapsedTiers = new Set();
 
 fetch('iceberg.json')
   .then(r => r.json())
   .then(data => { icebergData = data; render(); })
   .catch(() => { document.getElementById('chart').innerText = 'Loading failed.'; });
 
+function openRandomGame(gamesList) {
+  if (!gamesList || gamesList.length === 0) return;
+  const pick = gamesList[Math.floor(Math.random() * gamesList.length)];
+  window.open('https://roblox.com' + String(pick.PlaceId), '_blank', 'noopener,noreferrer');
+}
+
+document.getElementById('global-random').addEventListener('click', () => {
+  const publicPool = icebergData
+    .filter(t => !t.Name.toLowerCase().includes('privated'))
+    .flatMap(t => t.Games);
+  openRandomGame(publicPool);
+});
+
 function render() {
   const q = document.getElementById('search').value.toLowerCase();
   const chart = document.getElementById('chart');
   chart.innerHTML = '';
 
+  let totalVisible = 0;
+
   icebergData.forEach(tier => {
     const filtered = tier.Games.filter(g => g.Name.toLowerCase().includes(q));
+    totalVisible += filtered.length;
+
+    const isPrivatedTier = tier.Name.toLowerCase().includes('privated');
 
     const div = document.createElement('div');
     div.className = 'tier';
-    div.innerHTML = '<div class="tier-header"><span>' + tier.Name + '</span><span>' + filtered.length + '</span></div>';
+    if (!q && collapsedTiers.has(tier.Name)) {
+      div.classList.add('collapsed');
+    }
+
+    const header = document.createElement('div');
+    header.className = 'tier-header';
+
+    const left = document.createElement('div');
+    left.className = 'tier-left';
+    left.innerHTML = '<span class="arrow">▼</span><span>' + tier.Name + '</span>';
+    left.addEventListener('click', () => {
+      if (collapsedTiers.has(tier.Name)) {
+        collapsedTiers.delete(tier.Name);
+        div.classList.remove('collapsed');
+      } else {
+        collapsedTiers.add(tier.Name);
+        div.classList.add('collapsed');
+      }
+    });
+
+    const right = document.createElement('div');
+    right.className = 'tier-right';
+
+    if (!isPrivatedTier && filtered.length > 0) {
+      const randBtn = document.createElement('button');
+      randBtn.className = 'btn-tier-random';
+      randBtn.textContent = 'Random';
+      randBtn.title = 'Open a random game from ' + tier.Name;
+      randBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openRandomGame(filtered);
+      });
+      right.appendChild(randBtn);
+    }
+
+    const countSpan = document.createElement('span');
+    countSpan.className = 'tier-count';
+    countSpan.textContent = filtered.length.toLocaleString();
+    right.appendChild(countSpan);
+
+    header.appendChild(left);
+    header.appendChild(right);
+
     const list = document.createElement('div');
     list.className = 'games';
 
     filtered.forEach(g => {
       const a = document.createElement('a');
       a.className = 'game';
-      a.setAttribute('href', 'https://www.roblox.com/games/' + String(g.PlaceId));
+      a.setAttribute('href', 'https://roblox.com' + String(g.PlaceId));
       a.setAttribute('target', '_blank');
       a.setAttribute('rel', 'noopener noreferrer');
       a.textContent = g.Name;
       list.appendChild(a);
     });
 
+    div.appendChild(header);
     div.appendChild(list);
     chart.appendChild(div);
   });
+
+  document.getElementById('total-num').textContent = totalVisible.toLocaleString();
 }
 
 document.getElementById('search').addEventListener('input', render);
 </script>
 </body>
 </html>
-
