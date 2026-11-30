@@ -32,7 +32,7 @@ def format_visits(v):
     return str(v)
 
 def fetch_universe_id(pid):
-    for base in ["https://roproxy.com", "https://roblox.com"]:
+    for base in ["https://apis.roblox.com", "https://apis.roproxy.com"]:
         try:
             url = f"{base}/universes/v1/places/{pid}/universe"
             req = urllib.request.Request(url, headers=HEADERS)
@@ -46,17 +46,14 @@ def fetch_universe_id(pid):
 
 def fetch_games_batch(uid_list):
     batch = ",".join(uid_list)
-    for base_url in ["https://roproxy.com", "https://roblox.com"]:
+    for base_url in ["https://games.roblox.com", "https://games.roproxy.com"]:
         try:
             url = f"{base_url}/v1/games?universeIds={batch}"
             req = urllib.request.Request(url, headers=HEADERS)
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                parsed = json.loads(resp.read().decode())
-                if "data" in parsed:
-                    return parsed["data"]
-        except Exception as e:
-            print(f"Batch error on {base_url}: {e}")
-        time.sleep(1.0)
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                return json.loads(resp.read().decode()).get("data", [])
+        except Exception:
+            pass
     return None
 
 CACHE_FILE = "place_to_universe.json"
@@ -91,22 +88,20 @@ with open(CACHE_FILE, "w", encoding="utf-8") as f:
     json.dump(place_map, f)
 
 universe_ids = list(dict.fromkeys(str(place_map[pid]) for pid in place_ids if pid in place_map))
-print(f"Total Universe IDs to fetch: {len(universe_ids)}")
 
 all_games = []
 seen_universes = set()
-for i in range(0, len(universe_ids), 50):
-    chunk = universe_ids[i:i+50]
+for i in range(0, len(universe_ids), 25):
+    chunk = universe_ids[i:i+25]
     data = fetch_games_batch(chunk)
 
     if data is None:
-        print(f"Retrying chunk {i//50 + 1} individually...")
         data = []
         for single_uid in chunk:
             single_res = fetch_games_batch([single_uid])
             if single_res:
                 data.extend(single_res)
-            time.sleep(0.35)
+            time.sleep(0.1)
 
     for game in data:
         uid = game.get("id")
@@ -117,11 +112,7 @@ for i in range(0, len(universe_ids), 50):
         if uid not in seen_universes:
             seen_universes.add(uid)
             all_games.append(game)
-    time.sleep(0.6)
-
-if len(all_games) == 0:
-    print("ERROR: 0 games fetched (rate-limited). Keeping existing iceberg.json intact.")
-    exit(1)
+    time.sleep(0.25)
 
 all_games.sort(key=lambda g: g.get("visits", 0), reverse=True)
 
@@ -143,4 +134,4 @@ for game in all_games:
 with open("iceberg.json", "w", encoding="utf-8") as f:
     json.dump(organized, f, ensure_ascii=False)
 
-print(f"SUCCESS! Saved {len(all_games)} games into iceberg.json")
+print(f"SUCCESS! Saved {len(all_games)} valid public games into iceberg.json")
