@@ -18,7 +18,7 @@ TIERS = [
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-    "Accept": "application/json",
+    "Accept": "application/json,text/html",
 }
 
 def format_visits(v):
@@ -31,7 +31,7 @@ def format_visits(v):
     return str(v)
 
 def fetch_universe_id(pid):
-    for base in ["https://apis.roblox.com", "https://apis.roproxy.com"]:
+    for base in ["https://apis.roblox.com", "https://roproxy.com"]:
         try:
             url = f"{base}/universes/v1/places/{pid}/universe"
             req = urllib.request.Request(url, headers=HEADERS)
@@ -43,6 +43,41 @@ def fetch_universe_id(pid):
             pass
     return None
 
+def fetch_games_batch(uid_list):
+    batch = ",".join(uid_list)
+    for base_url in ["https://games.roblox.com", "https://roproxy.com"]:
+        try:
+            url = f"{base_url}/v1/games?universeIds={batch}"
+            req = urllib.request.Request(url, headers=HEADERS)
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                return json.loads(resp.read().decode()).get("data", [])
+        except Exception:
+            pass
+    return None
+
+def check_is_privated(game_obj):
+    # Check API fields first
+    if game_obj.get("privacyType") == "Private":
+        return True
+    if game_obj.get("isPlayable") is False:
+        return True
+    reason = str(game_obj.get("reasonProhibited") or "")
+    if reason and reason != "None":
+        return True
+
+    # Fallback: check game webpage HTML for privated/unplayable flag
+    pid = game_obj.get("rootPlaceId")
+    if pid:
+        try:
+            req = urllib.request.Request(f"https://roblox.com{pid}", headers=HEADERS)
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                html = resp.read().decode("utf-8", errors="ignore")
+                if 'data-is-playable="false"' in html or '"isPlayable":false' in html or "The experience is private" in html:
+                    return True
+        except Exception:
+            pass
+    return False
+
 CACHE_FILE = "place_to_universe.json"
 place_map = {}
 
@@ -50,7 +85,6 @@ if os.path.exists(CACHE_FILE):
     with open(CACHE_FILE, "r", encoding="utf-8") as f:
         loaded = json.load(f)
         if isinstance(loaded, dict):
-            # Ignore invalid entries where universeId == placeId
             place_map = {
                 str(k).strip(): int(v)
                 for k, v in loaded.items()
@@ -60,8 +94,6 @@ if os.path.exists(CACHE_FILE):
 with open("ids.txt", "r", encoding="utf-8") as f:
     place_ids = list(dict.fromkeys(re.findall(r"\d+", f.read())))
 
-print(f"Loaded {len(place_ids)} Place IDs | Valid cached Universe IDs: {len(place_map)}")
-
 new_lookups = 0
 for pid in place_ids:
     if pid not in place_map:
@@ -70,7 +102,6 @@ for pid in place_ids:
             place_map[pid] = uid
             new_lookups += 1
             if new_lookups % 50 == 0:
-                print(f"Converted {len(place_map)}/{len(place_ids)} Place IDs...")
                 with open(CACHE_FILE, "w", encoding="utf-8") as f:
                     json.dump(place_map, f)
         time.sleep(0.2)
@@ -79,30 +110,28 @@ with open(CACHE_FILE, "w", encoding="utf-8") as f:
     json.dump(place_map, f)
 
 universe_ids = list(dict.fromkeys(str(place_map[pid]) for pid in place_ids if pid in place_map))
-print(f"Fetching game info for {len(universe_ids)} real Universe IDs...")
 
 all_games = []
 seen_universes = set()
 for i in range(0, len(universe_ids), 25):
-    batch = ",".join(universe_ids[i:i+25])
-    data = []
-    for base_url in ["https://games.roblox.com", "https://games.roproxy.com"]:
-        try:
-            url = f"{base_url}/v1/games?universeIds={batch}"
-            req = urllib.request.Request(url, headers=HEADERS)
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                data = json.loads(resp.read().decode()).get("data", [])
-                if data:
-                    break
-        except Exception as e:
-            print(f"Batch {i//25 + 1} failed on {base_url}: {e}")
+    chunk = universe_ids[i:i+25]
+    data = fetch_games_batch(chunk)
+
+    # If a batch of 25 fails due to 1 invalid ID, rescue the remaining 24 individually
+    if data is None:
+        data = []
+        for single_uid in chunk:
+            single_res = fetch_games_batch([single_uid])
+            if single_res:
+                data.extend(single_res)
+            time.sleep(0.1)
 
     for game in data:
         uid = game.get("id")
         if uid and uid not in seen_universes:
             seen_universes.add(uid)
             all_games.append(game)
-    time.sleep(0.3)
+    time.sleep(0.25)
 
 all_games.sort(key=lambda g: g.get("visits", 0), reverse=True)
 
@@ -111,7 +140,7 @@ for game in all_games:
     raw_name = game.get("name", "Unknown")
     visits = game.get("visits", 0)
     display_name = f"{raw_name} ({format_visits(visits)})"
-    status = "privated" if game.get("privacyType") == "Private" else "public"
+    status = "privated" if check_is_privated(game) else "public"
 
     for tier in organized:
         if visits >= tier["MinVisits"]:
