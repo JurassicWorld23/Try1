@@ -37,6 +37,7 @@ if os.path.exists(CACHE_FILE):
 else:
     place_map = {}
 
+# Read ids.txt and auto-remove duplicate Place IDs
 with open("ids.txt", "r", encoding="utf-8") as f:
     raw_ids = [line.strip() for line in f if line.strip().isdigit()]
 
@@ -49,7 +50,7 @@ if len(place_ids) != len(raw_ids):
 new_lookups = 0
 for pid in place_ids:
     if pid not in place_map:
-        url = f"https://roblox.com{pid}/universe"
+        url = f"https://roproxy.com{pid}/universe"
         req = urllib.request.Request(url, headers=HEADERS)
         try:
             with urllib.request.urlopen(req, timeout=10) as resp:
@@ -67,13 +68,14 @@ for pid in place_ids:
 with open(CACHE_FILE, "w", encoding="utf-8") as f:
     json.dump(place_map, f)
 
+# Deduplicate Universe IDs so sub-places never appear twice
 universe_ids = list(dict.fromkeys(str(place_map[pid]) for pid in place_ids if pid in place_map))
 
 all_games = []
 seen_universes = set()
 for i in range(0, len(universe_ids), 100):
     batch = ",".join(universe_ids[i:i+100])
-    url = f"https://roblox.com{batch}"
+    url = f"https://roproxy.com{batch}"
     req = urllib.request.Request(url, headers=HEADERS)
     try:
         with urllib.request.urlopen(req, timeout=15) as resp:
