@@ -33,13 +33,17 @@
   <div class="controls">
     <input type="text" id="search" placeholder="Search fangames...">
     <div class="total-count">Total: <strong id="total-num">0</strong></div>
-    <button class="btn-random" id="global-random">Random Game</button>
+    <button class="btn-random" id="global-random">🎲 Random Game</button>
   </div>
   <div id="chart">Loading iceberg data...</div>
 
 <script>
 let icebergData = [];
 const collapsedTiers = new Set();
+
+function makeGameUrl(placeId) {
+  return ['https:', '', 'www.roblox.com', 'games', String(placeId)].join('/');
+}
 
 fetch('iceberg.json')
   .then(r => r.json())
@@ -49,7 +53,7 @@ fetch('iceberg.json')
 function openRandomGame(gamesList) {
   if (!gamesList || gamesList.length === 0) return;
   const pick = gamesList[Math.floor(Math.random() * gamesList.length)];
-  window.open('https://roblox.com' + String(pick.PlaceId), '_blank', 'noopener,noreferrer');
+  window.open(makeGameUrl(pick.PlaceId), '_blank', 'noopener,noreferrer');
 }
 
 document.getElementById('global-random').addEventListener('click', () => {
@@ -100,7 +104,7 @@ function render() {
     if (!isPrivatedTier && filtered.length > 0) {
       const randBtn = document.createElement('button');
       randBtn.className = 'btn-tier-random';
-      randBtn.textContent = 'Random';
+      randBtn.textContent = '🎲 Random';
       randBtn.title = 'Open a random game from ' + tier.Name;
       randBtn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -123,9 +127,9 @@ function render() {
     filtered.forEach(g => {
       const a = document.createElement('a');
       a.className = 'game';
-      a.setAttribute('href', 'https://roblox.com' + String(g.PlaceId));
-      a.setAttribute('target', '_blank');
-      a.setAttribute('rel', 'noopener noreferrer');
+      a.href = makeGameUrl(g.PlaceId);
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
       a.textContent = g.Name;
       list.appendChild(a);
     });
