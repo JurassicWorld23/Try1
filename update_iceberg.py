@@ -15,35 +15,46 @@ TIERS = [
     {"Name": "Unknown {0-100 Visits}", "MinVisits": 0},
 ]
 
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+    "Accept": "application/json",
+}
+
 CACHE_FILE = "place_to_universe.json"
 
 if os.path.exists(CACHE_FILE):
-    with open(CACHE_FILE, "r") as f:
+    with open(CACHE_FILE, "r", encoding="utf-8") as f:
         place_map = json.load(f)
 else:
     place_map = {}
 
-with open("ids.txt", "r") as f:
+with open("ids.txt", "r", encoding="utf-8") as f:
     place_ids = [line.strip() for line in f if line.strip().isdigit()]
 
-updated_cache = False
+print(f"Loaded {len(place_ids)} Place IDs from ids.txt")
+
+new_lookups = 0
 for pid in place_ids:
     if pid not in place_map:
         url = f"https://roblox.com{pid}/universe"
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        req = urllib.request.Request(url, headers=HEADERS)
         try:
-            with urllib.request.urlopen(req) as resp:
+            with urllib.request.urlopen(req, timeout=10) as resp:
                 uid = json.loads(resp.read().decode()).get("universeId")
                 if uid:
                     place_map[pid] = uid
-                    updated_cache = True
+                    new_lookups += 1
+                    if new_lookups % 50 == 0:
+                        with open(CACHE_FILE, "w", encoding="utf-8") as f:
+                            json.dump(place_map, f)
         except Exception as e:
             print(f"Failed PlaceId {pid}: {e}")
-        time.sleep(0.15)
+        time.sleep(0.25)
 
-if updated_cache:
-    with open(CACHE_FILE, "w") as f:
-        json.dump(place_map, f)
+with open(CACHE_FILE, "w", encoding="utf-8") as f:
+    json.dump(place_map, f)
+
+print(f"Mapped {len(place_map)} total Place IDs to Universe IDs")
 
 universe_ids = list({str(place_map[pid]) for pid in place_ids if pid in place_map})
 
@@ -51,10 +62,13 @@ all_games = []
 for i in range(0, len(universe_ids), 100):
     batch = ",".join(universe_ids[i:i+100])
     url = f"https://roblox.com{batch}"
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req) as resp:
-        data = json.loads(resp.read().decode()).get("data", [])
-        all_games.extend(data)
+    req = urllib.request.Request(url, headers=HEADERS)
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read().decode()).get("data", [])
+            all_games.extend(data)
+    except Exception as e:
+        print(f"Batch failed: {e}")
     time.sleep(0.5)
 
 all_games.sort(key=lambda g: g.get("visits", 0), reverse=True)
@@ -77,3 +91,5 @@ for game in all_games:
 
 with open("iceberg.json", "w", encoding="utf-8") as f:
     json.dump(organized, f, ensure_ascii=False)
+
+print(f"Done! Saved {len(all_games)} games to iceberg.json")
