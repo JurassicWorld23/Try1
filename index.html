@@ -38,7 +38,7 @@ let icebergData = [];
 fetch('iceberg.json')
   .then(r => r.json())
   .then(data => { icebergData = data; render(); })
-  .catch(() => { document.getElementById('chart').innerText = 'Run the GitHub Action first to generate iceberg.json!'; });
+  .catch(() => { document.getElementById('chart').innerText = 'Loading failed.'; });
 
 function render() {
   const q = document.getElementById('search').value.toLowerCase();
@@ -62,9 +62,9 @@ function render() {
     filtered.forEach(g => {
       const a = document.createElement('a');
       a.className = 'game';
-      a.href = `https://roblox.com{g.PlaceId}`;
+      a.href = 'https://roblox.com' + g.PlaceId;
       a.target = '_blank';
-      a.innerHTML = `<span>${g.Name}</span> <span class="badge ${g.Status}">${g.Status}</span>`;
+      a.innerHTML = '<span>' + g.Name + '</span> <span class="badge ' + g.Status + '">' + g.Status + '</span>';
       list.appendChild(a);
     });
 
