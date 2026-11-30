@@ -20,6 +20,15 @@ HEADERS = {
     "Accept": "application/json",
 }
 
+def format_visits(v):
+    if v >= 1_000_000_000:
+        return f"{int(v / 100_000_000) / 10:.1f}B"
+    if v >= 1_000_000:
+        return f"{int(v / 100_000) / 10:.1f}M"
+    if v >= 1_000:
+        return f"{int(v / 100) / 10:.1f}K"
+    return str(v)
+
 CACHE_FILE = "place_to_universe.json"
 
 if os.path.exists(CACHE_FILE):
@@ -29,9 +38,13 @@ else:
     place_map = {}
 
 with open("ids.txt", "r", encoding="utf-8") as f:
-    place_ids = [line.strip() for line in f if line.strip().isdigit()]
+    raw_ids = [line.strip() for line in f if line.strip().isdigit()]
 
-print(f"Loaded {len(place_ids)} Place IDs from ids.txt")
+place_ids = list(dict.fromkeys(raw_ids))
+
+if len(place_ids) != len(raw_ids):
+    with open("ids.txt", "w", encoding="utf-8") as f:
+        f.write("\n".join(place_ids) + "\n")
 
 new_lookups = 0
 for pid in place_ids:
@@ -54,11 +67,10 @@ for pid in place_ids:
 with open(CACHE_FILE, "w", encoding="utf-8") as f:
     json.dump(place_map, f)
 
-print(f"Mapped {len(place_map)} total Place IDs to Universe IDs")
-
-universe_ids = list({str(place_map[pid]) for pid in place_ids if pid in place_map})
+universe_ids = list(dict.fromkeys(str(place_map[pid]) for pid in place_ids if pid in place_map))
 
 all_games = []
+seen_universes = set()
 for i in range(0, len(universe_ids), 100):
     batch = ",".join(universe_ids[i:i+100])
     url = f"https://roblox.com{batch}"
@@ -66,7 +78,11 @@ for i in range(0, len(universe_ids), 100):
     try:
         with urllib.request.urlopen(req, timeout=15) as resp:
             data = json.loads(resp.read().decode()).get("data", [])
-            all_games.extend(data)
+            for game in data:
+                uid = game.get("id")
+                if uid and uid not in seen_universes:
+                    seen_universes.add(uid)
+                    all_games.append(game)
     except Exception as e:
         print(f"Batch failed: {e}")
     time.sleep(0.5)
@@ -75,14 +91,15 @@ all_games.sort(key=lambda g: g.get("visits", 0), reverse=True)
 
 organized = [{"Name": t["Name"], "MinVisits": t["MinVisits"], "Games": []} for t in TIERS]
 for game in all_games:
+    raw_name = game.get("name", "Unknown")
     visits = game.get("visits", 0)
-    is_private = game.get("privacyType") == "Private"
-    status = "privated" if is_private else "public"
+    display_name = f"{raw_name} ({format_visits(visits)})"
+    status = "privated" if game.get("privacyType") == "Private" else "public"
 
     for tier in organized:
         if visits >= tier["MinVisits"]:
             tier["Games"].append({
-                "Name": game.get("name"),
+                "Name": display_name,
                 "Visits": visits,
                 "PlaceId": game.get("rootPlaceId"),
                 "Status": status
@@ -91,5 +108,3 @@ for game in all_games:
 
 with open("iceberg.json", "w", encoding="utf-8") as f:
     json.dump(organized, f, ensure_ascii=False)
-
-print(f"Done! Saved {len(all_games)} games to iceberg.json")
