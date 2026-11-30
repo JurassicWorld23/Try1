@@ -13,7 +13,8 @@ TIERS = [
     {"Name": "Very Overlooked {1k-2k Visits}", "MinVisits": 1_000},
     {"Name": "Unpopular {300-1k Visits}", "MinVisits": 300},
     {"Name": "Obscure {100-300 Visits}", "MinVisits": 100},
-    {"Name": "Unknown {0-100 Visits}", "MinVisits": 0},
+    {"Name": "Unknown {0-100 Visits}", "MinVisits": 1},
+    {"Name": "Possibly Privated Games", "MinVisits": 0},
 ]
 
 HEADERS = {
@@ -31,7 +32,7 @@ def format_visits(v):
     return str(v)
 
 def fetch_universe_id(pid):
-    for base in ["https://apis.roblox.com", "https://roproxy.com"]:
+    for base in ["https://roblox.com", "https://roproxy.com"]:
         try:
             url = f"{base}/universes/v1/places/{pid}/universe"
             req = urllib.request.Request(url, headers=HEADERS)
@@ -45,7 +46,7 @@ def fetch_universe_id(pid):
 
 def fetch_games_batch(uid_list):
     batch = ",".join(uid_list)
-    for base_url in ["https://games.roblox.com", "https://roproxy.com"]:
+    for base_url in ["https://roblox.com", "https://roproxy.com"]:
         try:
             url = f"{base_url}/v1/games?universeIds={batch}"
             req = urllib.request.Request(url, headers=HEADERS)
@@ -119,7 +120,7 @@ organized = [{"Name": t["Name"], "MinVisits": t["MinVisits"], "Games": []} for t
 for game in all_games:
     raw_name = game.get("name", "Unknown")
     visits = game.get("visits", 0)
-    display_name = f"{raw_name} ({format_visits(visits)})"
+    display_name = raw_name if visits == 0 else f"{raw_name} ({format_visits(visits)})"
 
     for tier in organized:
         if visits >= tier["MinVisits"]:
@@ -133,5 +134,4 @@ for game in all_games:
 with open("iceberg.json", "w", encoding="utf-8") as f:
     json.dump(organized, f, ensure_ascii=False)
 
-print(f"SUCCESS! Saved {len(all_games)} valid public games into iceberg.json")
-
+print(f"SUCCESS! Saved {len(all_games)} games into iceberg.json")
